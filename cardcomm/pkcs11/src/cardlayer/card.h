@@ -236,6 +236,9 @@ namespace eIDMW
 		CPinpad *m_poPinpad;
 		tCardType m_cardType;
 		unsigned long m_ulLockCount;
+#ifdef PKCS11_SA 
+		bool m_PinLock = false;
+#endif
 		bool m_bSerialNrString;
 		tSelectAppletMode m_selectAppletMode;
 		unsigned long m_ulRemaining;

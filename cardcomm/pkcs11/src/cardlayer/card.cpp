@@ -366,17 +366,17 @@ namespace eIDMW
 
 	void CCard::Lock()
 	{
-		if (m_ulLockCount == 0)
+		if (m_ulLockCount == 0) {
 			m_poPCSC->BeginTransaction(m_hCard);
+		}
 		m_ulLockCount++;
 	}
 
 	void CCard::Unlock()
 	{
-		if (m_ulLockCount == 0)
+		if (m_ulLockCount == 0) {
 			MWLOG(LEV_ERROR, MOD_CAL, L"More Unlock()s then Lock()s called!!");
-		else
-		{
+		} else {
 			m_ulLockCount--;
 			if (m_ulLockCount == 0)
 				m_poPCSC->EndTransaction(m_hCard);
@@ -893,10 +893,28 @@ namespace eIDMW
 
 	bool CCard::LogOff()
 	{
-		// No PIN has to be specified
-		CByteArray oResp = SendAPDU(0x80, 0xE6, 0x00, 0x00, 0);
+		try {
+			// No PIN has to be specified
+			CByteArray oResp = SendAPDU(0x80, 0xE6, 0x00, 0x00, 0);
 
-		getSW12(oResp, 0x9000);
+			getSW12(oResp, 0x9000);
+
+#ifdef PKCS11_SA 
+			if (m_PinLock) {
+				Unlock();
+				m_PinLock = false;
+			}
+#endif
+		} catch (...) {
+#ifdef PKCS11_SA 
+			if (m_PinLock) {
+				Unlock();
+				m_PinLock = false;
+			}
+#endif
+			throw;
+		}
+
 		return true;
 	}
 
@@ -1282,6 +1300,12 @@ namespace eIDMW
 
 		CByteArray oResp;
 
+#ifdef PKCS11_SA
+		if (!m_PinLock) {
+			Lock();
+			m_PinLock = true;
+		}
+#endif
 		// Don't remove these brackets!!
 		{
 			CAutoLock autolock(this);
@@ -1312,14 +1336,18 @@ namespace eIDMW
 		m_ulPinStatusWord = (ulSW12 == 0x6983 || ulSW12 / 16 == 0x63C) ? ulSW12 : 0;
 #endif
 
-		if (ulSW12 == 0x9000)
+		if (ulSW12 == 0x9000) {
 			bRet = true;
-		else if (ulSW12 == 0x6983)
+		} else if (ulSW12 == 0x6983) {
 			ulRemaining = 0;
-		else if (ulSW12 / 16 == 0x63C)
+		} else if (ulSW12 / 16 == 0x63C) {
 			ulRemaining = ulSW12 % 16;
-		else
+		} else {
+#ifdef PKCS11_SA
+			Unlock();
+#endif
 			throw CMWEXCEPTION(m_poPCSC->SW12ToErr(ulSW12));
+		}
 
 #ifndef NO_DIALOGS
 		// Bad PIN: show a dialog to ask the user to try again
