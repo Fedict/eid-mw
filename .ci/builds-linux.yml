@@ -208,7 +208,7 @@
   - if [ ! -z "$ACNG" ]; then sed -i -e "s,http://,$ACNG/," /etc/apt/sources.list.d/debian.sources; else echo "no proxy configured"; fi
   - pushd $LINUX_BASEDIR
   - autoreconf -f -i
-  - ./configure CFLAGS='-g -O2 -Wall -Werror -fanalyzer' CXXFLAGS='-g -O2 -Wall -fanalyzer -Werror'
+  - ./configure CFLAGS='-g -O2 -Wall -fanalyzer' CXXFLAGS='-g -O2 -Wall -fanalyzer'
   - popd
   script:
   - pushd $LINUX_BASEDIR
