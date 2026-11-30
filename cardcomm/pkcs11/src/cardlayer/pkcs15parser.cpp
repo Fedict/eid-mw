@@ -133,11 +133,8 @@ namespace eIDMW {
 			switch (xLev2Item.tag)
 			{
 			case ASN_UTF8STRING:  //label
-			{
-				std::string csLabel((char *)xLev2Item.p_data, 0, xLev2Item.l_data);
-				coAttr.csLabel = csLabel;
-			}
-			break;
+				coAttr.csLabel.assign(reinterpret_cast<const char *>(xLev2Item.p_data), xLev2Item.l_data);
+				break;
 
 			case ASN_BIT_STRING:   // common object flags
 				coAttr.ulFlags = p15_bitstring2ul((unsigned char*)xLev2Item.p_data, xLev2Item.l_data);

@@ -284,9 +284,8 @@ for (; *p_cPath; p_cPath++)
 		iRawLen = 2;
 		p_cDat += 2;
 		iLen = 0;
-		while((*p_cDat == 0) && (p_cDat <= p_cEnd))
+		while ((p_cDat + iLen <= p_cEnd) && (p_cDat[iLen] == 0))
 		{
-			p_cDat++;
 			iLen++;
 		}
 	}
@@ -353,7 +352,11 @@ int asn1_next_item(ASN1_ITEM          *p_xLev0Item,      /**< In/out: object   *
     int iReturn = asn1_get_item(p_xLev0Item->p_data, p_xLev0Item->l_data, ASNPATH_FIRST, p_xLev1Item, 1);
     if (iReturn == 0)
     {
-        if (p_xLev1Item->l_raw > p_xLev0Item->l_data)  p_xLev1Item->l_raw = p_xLev0Item->l_data; //make sure not to pass the end
+        unsigned int iHeaderLen = (unsigned int)(p_xLev1Item->p_data - p_xLev0Item->p_data);
+        // The total TLV length can overflow before the payload is checked.
+        if (iHeaderLen > p_xLev0Item->l_data || p_xLev1Item->l_data > p_xLev0Item->l_data - iHeaderLen)
+            return (E_ASN_INCOMPLETE);
+
         p_xLev0Item->p_data += p_xLev1Item->l_raw;      //next item
         p_xLev0Item->l_data -= p_xLev1Item->l_raw;    
     }
