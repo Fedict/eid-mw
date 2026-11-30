@@ -1256,8 +1256,8 @@ namespace eIDMW
 	}*/
 
 	bool CCard::PinCmd(tPinOperation operation, const tPin & Pin,
-		const std::string & csPin1,
-		const std::string & csPin2,
+		std::string_view csPin1,
+		std::string_view csPin2,
 		unsigned long &ulRemaining,
 		const tPrivKey * pKey)
 	{
@@ -1273,25 +1273,26 @@ namespace eIDMW
 
 		bool bRet = false;
 
-		std::string csReadPin1, csReadPin2;
-		const std::string * pcsPin1 = &csPin1;
-		const std::string * pcsPin2 = &csPin2;
 		bool bAskPIN = csPin1.empty();
 		bool bUsePinpad = bAskPIN ? m_poPinpad->UsePinpad(operation) : false;
 
 	bad_pin:
 		//If no Pin(s) provided and it's no Pinpad reader -> ask Pins
+		std::string csReadPin1, csReadPin2;
+		std::unique_ptr < std::string, decltype([](std::string* s) noexcept { bzero_secure(s->data(), s->length()); }) > scope_clean1(&csReadPin1);
+		std::unique_ptr < std::string, decltype([](std::string* s) noexcept { bzero_secure(s->data(), s->length()); }) > scope_clean2(&csReadPin2);
 		if (bAskPIN && !bUsePinpad)
 		{
 			showPinDialog(operation, Pin, csReadPin1, csReadPin2, pKey);
-			pcsPin1 = &csReadPin1;
-			pcsPin2 = &csReadPin2;
+			csPin1 = csReadPin1;
+			csPin2 = csReadPin2;
 		}
 
-		CByteArray oPinBuf = MakePinBuf(Pin, *pcsPin1, bUsePinpad);
+		CByteArray oPinBuf = MakePinBuf(Pin, csPin1, bUsePinpad);
 
-		if (operation != PIN_OP_VERIFY)
-			oPinBuf.Append(MakePinBuf(Pin, *pcsPin2, bUsePinpad));
+		if (operation != PIN_OP_VERIFY) {
+			oPinBuf.Append(MakePinBuf(Pin, csPin2, bUsePinpad));
+		}
 
 		CByteArray oAPDU = MakePinCmd(operation, Pin);	// add CLA, INS, P1, P2
 
@@ -1610,7 +1611,7 @@ namespace eIDMW
 		return oCmd;
 	}
 
-	CByteArray CCard::MakePinBuf(const tPin & Pin, const std::string & csPin, bool bEmptyPin)
+	CByteArray CCard::MakePinBuf(const tPin & Pin, std::string_view csPin, bool bEmptyPin)
 	{
 		CByteArray oBuf(16);
 		unsigned long i;
