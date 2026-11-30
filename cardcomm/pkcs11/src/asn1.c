@@ -149,20 +149,26 @@ int skip_item(const unsigned char *p_cInDat,      /**< In: ASN-1 data */
 unsigned int    iNumTag =0;
 unsigned int    iLengthLen = 0;     //iTypeTag, iClassTag, 
 const unsigned char   *p_cDat = p_cInDat;
-const unsigned char   *p_cEnd = p_cInDat + iInLen - 1;  //points to last byte from input stream
+const unsigned char   *p_cEnd;
 unsigned int    iIndex,j;
 unsigned int    l_tag;
 unsigned int    l_len;
+
+if (p_cInDat == NULL || iInLen == 0)
+   return (E_ASN_INCOMPLETE);
+p_cEnd = p_cInDat + iInLen;  //points just past the input stream
 
 for (iIndex=1; iIndex < iPath; iIndex++)
    {
 //   iClassTag = *p_cDat & CLASS_MASK;
 //   iTypeTag  = *p_cDat & TYPE_MASK;
 
+	if ((unsigned int)(p_cEnd - p_cDat) < 2)
+		return (E_ASN_INCOMPLETE);
 	if((*p_cDat == 0)&&(*(p_cDat+1) == 0))
 	{
 		p_cDat += 2;
-		while((*p_cDat == 0) && (p_cDat <= p_cEnd))
+		while((p_cDat < p_cEnd) && (*p_cDat == 0))
 		{
 			p_cDat++;
 		}
@@ -179,15 +185,17 @@ for (iIndex=1; iIndex < iPath; iIndex++)
 		  l_tag = 0;
 		  do 
 			 {
+			 if ((unsigned int)(p_cEnd - p_cDat) < 2)
+				return (E_ASN_INCOMPLETE);
 			 p_cDat++;
 			 l_tag++;
 			 if (l_tag > 4)                                     /* iNumTag has max 4 bytes length; 4 times 7 bit */
 				return (E_ASN_TAG_LEN);
 			 iNumTag = (iNumTag << 7) | (*p_cDat & LEN_MASK);   //add extra length-byte
-			 } while ((*p_cDat & EXT_LEN) && (p_cDat < p_cEnd));
+			 } while (*p_cDat & EXT_LEN);
 		  }
 
-	   if (p_cDat > p_cEnd) //???check this: if p_cDat==p_cEnd and length = 0, this could be the case for a NULL element, otherwise p_cDat should be < p_cEnd
+	   if ((unsigned int)(p_cEnd - p_cDat) < 2)
 		  return (E_ASN_INCOMPLETE);
 	   
 	   /*--- get length of asn1_item */
@@ -195,14 +203,15 @@ for (iIndex=1; iIndex < iPath; iIndex++)
 	   iLengthLen = l_len = (unsigned int) *p_cDat;
 	   if (l_len & EXT_LEN)             //test if multi length-byte
 		  {
-		  if ((l_len &= LEN_MASK) > 4)  //max 4 length-bytes
+		  l_len &= LEN_MASK;
+		  if (l_len == 0 || l_len > 4)  //only definite lengths, max 4 length-bytes
 			 return (E_ASN_BAD_LEN);
 	/*      if (l_len == 0)
 			 indefinite = 1; */
 		  iLengthLen = 0;   
 		  for (j = 0; j < l_len; j++)     //add all length-bytes
 		  {	  
-			  if (p_cDat >= p_cEnd)
+			  if ((unsigned int)(p_cEnd - p_cDat) < 2)
 			  {
 				  return (E_ASN_INCOMPLETE);
 			  }
@@ -215,13 +224,14 @@ for (iIndex=1; iIndex < iPath; iIndex++)
 	   }
 
 	   /* skip iNumTag, length and data to get next item */
-	   p_cDat = p_cDat + iLengthLen + 1;
-	   if (p_cDat > p_cEnd)
-		  return (E_ASN_ITEM_NOT_FOUND);
+	   p_cDat++;
+	   if (iLengthLen > (unsigned int)(p_cEnd - p_cDat))
+		  return (E_ASN_INCOMPLETE);
+	   p_cDat += iLengthLen;
 		}
+	if (p_cDat == p_cEnd)
+		return (E_ASN_ITEM_NOT_FOUND);
 	}
-//p_cDat can never be bigger then p_cEnd (p_cEnd=p_cInDat + iInLen - 1;) 
-//so p_cDat-p_cInDat < iInLen - 1
 *pp_cOutDat = p_cDat;
 *l_out = iInLen - (unsigned int)(*pp_cOutDat-p_cInDat);
 
@@ -244,25 +254,30 @@ const unsigned char *p_cRawDat= NULL;
 unsigned int  iRawLen   = 0;
 unsigned int  iLen      = iInLen;
 unsigned int  iLengthLen= 0;
-const unsigned char *p_cEnd   = p_cInDat + iInLen - 1;
+const unsigned char *p_cEnd;
 const char *p_cPath  = p_cInPath;
 int           iRet      = 0;
 
+if (p_xItem == NULL)
+   return (E_ASN_BAD_TAG);
 memset(p_xItem, 0, sizeof (ASN1_ITEM));
+if (p_cInDat == NULL || iInLen == 0)
+   return (E_ASN_INCOMPLETE);
+if (p_cInPath == NULL || *p_cInPath == 0)
+   return (E_ASN_BAD_TAG);
 
 for (; *p_cPath; p_cPath++)
    {
-   iRet = skip_item(p_cDat, iLen, *p_cPath, &p_cDat, &iLen);   //goto required item
-   if (iRet)
-      return (iRet);
-
    /* check if we are decoding inside a BIT STRING: iNumTag == parent_tag */
    /* first octet of bit string is the number of unused bits at the end of the bitstring */
    /* in CER/DER: unused bits are always zero. And if they aren't zero, we still don't need to know the nr. of unused bits */
    if (iNumTag == 0x03)
    {
+	   if (iLen == 0)
+		   return (E_ASN_INCOMPLETE);
 	   p_cDat++;
 	   iLen--;
+	   iRawLen++;
 	   if (!ucParseBitString)
 	   {
 		   /* in case of EC key, there is no further TLV in here, only the public key (preceeded by the final unused bits byte and the compression byte)
@@ -270,6 +285,14 @@ for (; *p_cPath; p_cPath++)
 		   break;
 	   }
    }
+
+   iRet = skip_item(p_cDat, iLen, (unsigned char)*p_cPath, &p_cDat, &iLen);   //goto required item
+   if (iRet)
+      return (iRet);
+   if (iLen < 2)
+      return (E_ASN_INCOMPLETE);
+   // Each nested object must fit inside its parent, not just the card file.
+   p_cEnd = p_cDat + iLen;
 
    p_cRawDat = p_cDat;
    iRawLen = 0;
@@ -284,7 +307,7 @@ for (; *p_cPath; p_cPath++)
 		iRawLen = 2;
 		p_cDat += 2;
 		iLen = 0;
-		while ((p_cDat + iLen <= p_cEnd) && (p_cDat[iLen] == 0))
+		while ((iLen < (unsigned int)(p_cEnd - p_cDat)) && (p_cDat[iLen] == 0))
 		{
 			iLen++;
 		}
@@ -298,15 +321,16 @@ for (; *p_cPath; p_cPath++)
 		  iNumTag = 0;
 		  do 
 			 {
+			 if ((unsigned int)(p_cEnd - p_cDat) < 2)
+				return (E_ASN_INCOMPLETE);
 			 p_cDat++; iRawLen++;
-	//         if (p_cDat > p_cInDat + 4)     //multi-byte tag should be one of first 4 bytes ???????????
-			 if (p_cDat > p_cRawDat + 4)     //multi-byte tag should be max 4 bytes with this implementation (ifnot overflow iNumTag)
+			 if (iRawLen > 4)     //multi-byte tag should be max 4 bytes with this implementation
 				return (E_ASN_TAG_LEN);
 			 iNumTag = (iNumTag << 7) | (*p_cDat & LEN_MASK);
-			 } while ((*p_cDat & EXT_LEN) && (p_cDat < p_cEnd));
+			 } while (*p_cDat & EXT_LEN);
 		  }			
 
-	   if (p_cDat == p_cEnd)                    //check if length-byte present
+	   if ((unsigned int)(p_cEnd - p_cDat) < 2) //check if length-byte present
 		  return (E_ASN_INCOMPLETE);
 
 	  //--- decode multi-byte length
@@ -315,20 +339,21 @@ for (; *p_cPath; p_cPath++)
 
 	   if (iLengthLen & EXT_LEN)
 		  {
-		  if ((iLengthLen &= LEN_MASK) > 4)     //max 4 length bytes supported
+		  iLengthLen &= LEN_MASK;
+		  if (iLengthLen == 0 || iLengthLen > 4) //only definite lengths, max 4 length bytes
 			 return (E_ASN_BAD_LEN);
-	/*      if (iLengthLen == 0)
-			 indefinite = 1; */
 		  iLen = 0;
 		  while (iLengthLen--)      
 			 {
-			 p_cDat++; iRawLen++;
-			 if (p_cDat > p_cEnd)               //check if promissed extra length-bytes present
+			 if ((unsigned int)(p_cEnd - p_cDat) < 2) //check if promised extra length-bytes present
 				return (E_ASN_INCOMPLETE);
+			 p_cDat++; iRawLen++;
 			 iLen = (iLen << 8) | *p_cDat;
 			 }
 		  }
 	   p_cDat++; iRawLen++;
+	   if (iLen > (unsigned int)(p_cEnd - p_cDat))
+		  return (E_ASN_INCOMPLETE);
 	   }
 	}
 /* p_data points to element itself after length encoding, not the iNumTag */
@@ -375,16 +400,24 @@ unsigned int  iClassTag = 0;
 unsigned int  iTypeTag  = 0;
 unsigned int  tagnum    = 0;
 unsigned int  iNumTag   = 0;
-unsigned char *p_cDat = (unsigned char*) p_cInDat;
+const unsigned char *p_cDat = p_cInDat;
 unsigned int iLen = iInLen;
 unsigned int iLengthLen = 0;
-unsigned char *p_cEnd = (unsigned char*)p_cInDat + iInLen - 1;
+const unsigned char *p_cEnd;
+unsigned int iTagLen = 0;
 int found = 0;
 
+if (p_xItem == NULL)
+   return (E_ASN_BAD_TAG);
 memset(p_xItem, 0, sizeof (ASN1_ITEM));
+if (p_cInDat == NULL)
+   return (E_ASN_INCOMPLETE);
+p_cEnd = p_cInDat + iInLen;
 
 do
    {
+   if ((unsigned int)(p_cEnd - p_cDat) < 2)
+      return (E_ASN_INCOMPLETE);
    iClassTag = *p_cDat & CLASS_MASK;
    iTypeTag  = *p_cDat & TYPE_MASK;
    tagnum    = *p_cDat & TAG_MASK;
@@ -393,49 +426,54 @@ do
       {
       /* tagnum = sequence of 7 bit values */
       tagnum = 0;
+      iTagLen = 0;
       do 
          {
+		 if ((unsigned int)(p_cEnd - p_cDat) < 2)
+			return (E_ASN_INCOMPLETE);
          p_cDat++;
-         if (p_cDat > p_cInDat + 4)
+         if (++iTagLen > 4)
             return (E_ASN_TAG_LEN);
          tagnum = (tagnum << 7) | (*p_cDat & LEN_MASK);
-         } while ((*p_cDat & EXT_LEN) && (p_cDat < p_cEnd));
+         } while (*p_cDat & EXT_LEN);
       }			
 
    iNumTag = (iClassTag >> 6) | (iTypeTag >> 3 ) | (tagnum << 3);
 
-   if (p_cDat == p_cEnd) //????
+   if ((unsigned int)(p_cEnd - p_cDat) < 2)
       return (E_ASN_INCOMPLETE);
 
    p_cDat++;
    iLen = iLengthLen = (unsigned int) *p_cDat;
    if (iLengthLen & EXT_LEN)
       {
-      if ((iLengthLen &= LEN_MASK) > 4)
+      iLengthLen &= LEN_MASK;
+      if (iLengthLen == 0 || iLengthLen > 4)
          return (E_ASN_BAD_LEN);
-/*      if (iLengthLen == 0)
-         indefinite = 1;    */
       iLen = 0;
       while (iLengthLen--)
          {
-         p_cDat++;
-         if (p_cDat > p_cEnd)
+         if ((unsigned int)(p_cEnd - p_cDat) < 2)
             return (E_ASN_INCOMPLETE);
+         p_cDat++;
          iLen = (iLen << 8) | *p_cDat;
          }
       }
 
+   p_cDat++;
+   if (iLen > (unsigned int)(p_cEnd - p_cDat))
+      return (E_ASN_INCOMPLETE);
+
    if (findtag == iNumTag)
       {
       //point to value
-      p_cDat++;
       found = 1;
       }
    else
       //point to next item
-      p_cDat = p_cDat + iLen + 1;
+      p_cDat += iLen;
 
-   if (p_cDat > p_cEnd)
+   if (!found && p_cDat == p_cEnd)
       return (E_ASN_ITEM_NOT_FOUND);
    } while (found == 0);
 
