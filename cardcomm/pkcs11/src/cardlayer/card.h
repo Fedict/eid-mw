@@ -109,8 +109,8 @@ namespace eIDMW
 
 
 		unsigned long PinStatus(const tPin & Pin);
-		bool PinCmd(tPinOperation operation, const tPin & Pin, const std::string & csPin1,
-			const std::string & csPin2, unsigned long &ulRemaining, const tPrivKey * pKey = NULL);
+		bool PinCmd(tPinOperation operation, const tPin & Pin, std::string_view csPin1,
+			std::string_view csPin2, unsigned long &ulRemaining, const tPrivKey * pKey = NULL);
 #ifdef PKCS11_SA
 		unsigned long GetPinStatusWord() const { return m_ulPinStatusWord; }
 #endif
@@ -203,7 +203,7 @@ namespace eIDMW
 		DlgPinOperation PinOperation2Dlg(tPinOperation operation);
 
 		CByteArray MakePinCmd(tPinOperation operation, const tPin & Pin);
-		CByteArray MakePinBuf(const tPin & Pin, const std::string & csPin, bool bEmptyPin);
+		CByteArray MakePinBuf(const tPin & Pin, std::string_view csPin, bool bEmptyPin);
 
 		CByteArray VerifyAndSign(const tPrivKey & key, const tPin & Pin,
 			unsigned long algo, const CByteArray & oData);
@@ -236,6 +236,9 @@ namespace eIDMW
 		CPinpad *m_poPinpad;
 		tCardType m_cardType;
 		unsigned long m_ulLockCount;
+#ifdef PKCS11_SA 
+		bool m_PinLock = false;
+#endif
 		bool m_bSerialNrString;
 		tSelectAppletMode m_selectAppletMode;
 		unsigned long m_ulRemaining;

@@ -366,17 +366,17 @@ namespace eIDMW
 
 	void CCard::Lock()
 	{
-		if (m_ulLockCount == 0)
+		if (m_ulLockCount == 0) {
 			m_poPCSC->BeginTransaction(m_hCard);
+		}
 		m_ulLockCount++;
 	}
 
 	void CCard::Unlock()
 	{
-		if (m_ulLockCount == 0)
+		if (m_ulLockCount == 0) {
 			MWLOG(LEV_ERROR, MOD_CAL, L"More Unlock()s then Lock()s called!!");
-		else
-		{
+		} else {
 			m_ulLockCount--;
 			if (m_ulLockCount == 0)
 				m_poPCSC->EndTransaction(m_hCard);
@@ -893,10 +893,28 @@ namespace eIDMW
 
 	bool CCard::LogOff()
 	{
-		// No PIN has to be specified
-		CByteArray oResp = SendAPDU(0x80, 0xE6, 0x00, 0x00, 0);
+		try {
+			// No PIN has to be specified
+			CByteArray oResp = SendAPDU(0x80, 0xE6, 0x00, 0x00, 0);
 
-		getSW12(oResp, 0x9000);
+			getSW12(oResp, 0x9000);
+
+#ifdef PKCS11_SA 
+			if (m_PinLock) {
+				Unlock();
+				m_PinLock = false;
+			}
+#endif
+		} catch (...) {
+#ifdef PKCS11_SA 
+			if (m_PinLock) {
+				Unlock();
+				m_PinLock = false;
+			}
+#endif
+			throw;
+		}
+
 		return true;
 	}
 
@@ -1238,8 +1256,8 @@ namespace eIDMW
 	}*/
 
 	bool CCard::PinCmd(tPinOperation operation, const tPin & Pin,
-		const std::string & csPin1,
-		const std::string & csPin2,
+		std::string_view csPin1,
+		std::string_view csPin2,
 		unsigned long &ulRemaining,
 		const tPrivKey * pKey)
 	{
@@ -1255,25 +1273,26 @@ namespace eIDMW
 
 		bool bRet = false;
 
-		std::string csReadPin1, csReadPin2;
-		const std::string * pcsPin1 = &csPin1;
-		const std::string * pcsPin2 = &csPin2;
 		bool bAskPIN = csPin1.empty();
 		bool bUsePinpad = bAskPIN ? m_poPinpad->UsePinpad(operation) : false;
 
 	bad_pin:
 		//If no Pin(s) provided and it's no Pinpad reader -> ask Pins
+		std::string csReadPin1, csReadPin2;
+		std::unique_ptr < std::string, decltype([](std::string* s) noexcept { bzero_secure(s->data(), s->length()); }) > scope_clean1(&csReadPin1);
+		std::unique_ptr < std::string, decltype([](std::string* s) noexcept { bzero_secure(s->data(), s->length()); }) > scope_clean2(&csReadPin2);
 		if (bAskPIN && !bUsePinpad)
 		{
 			showPinDialog(operation, Pin, csReadPin1, csReadPin2, pKey);
-			pcsPin1 = &csReadPin1;
-			pcsPin2 = &csReadPin2;
+			csPin1 = csReadPin1;
+			csPin2 = csReadPin2;
 		}
 
-		CByteArray oPinBuf = MakePinBuf(Pin, *pcsPin1, bUsePinpad);
+		CByteArray oPinBuf = MakePinBuf(Pin, csPin1, bUsePinpad);
 
-		if (operation != PIN_OP_VERIFY)
-			oPinBuf.Append(MakePinBuf(Pin, *pcsPin2, bUsePinpad));
+		if (operation != PIN_OP_VERIFY) {
+			oPinBuf.Append(MakePinBuf(Pin, csPin2, bUsePinpad));
+		}
 
 		CByteArray oAPDU = MakePinCmd(operation, Pin);	// add CLA, INS, P1, P2
 
@@ -1282,6 +1301,12 @@ namespace eIDMW
 
 		CByteArray oResp;
 
+#ifdef PKCS11_SA
+		if (!m_PinLock) {
+			Lock();
+			m_PinLock = true;
+		}
+#endif
 		// Don't remove these brackets!!
 		{
 			CAutoLock autolock(this);
@@ -1312,14 +1337,18 @@ namespace eIDMW
 		m_ulPinStatusWord = (ulSW12 == 0x6983 || ulSW12 / 16 == 0x63C) ? ulSW12 : 0;
 #endif
 
-		if (ulSW12 == 0x9000)
+		if (ulSW12 == 0x9000) {
 			bRet = true;
-		else if (ulSW12 == 0x6983)
+		} else if (ulSW12 == 0x6983) {
 			ulRemaining = 0;
-		else if (ulSW12 / 16 == 0x63C)
+		} else if (ulSW12 / 16 == 0x63C) {
 			ulRemaining = ulSW12 % 16;
-		else
+		} else {
+#ifdef PKCS11_SA
+			Unlock();
+#endif
 			throw CMWEXCEPTION(m_poPCSC->SW12ToErr(ulSW12));
+		}
 
 #ifndef NO_DIALOGS
 		// Bad PIN: show a dialog to ask the user to try again
@@ -1582,7 +1611,7 @@ namespace eIDMW
 		return oCmd;
 	}
 
-	CByteArray CCard::MakePinBuf(const tPin & Pin, const std::string & csPin, bool bEmptyPin)
+	CByteArray CCard::MakePinBuf(const tPin & Pin, std::string_view csPin, bool bEmptyPin)
 	{
 		CByteArray oBuf(16);
 		unsigned long i;

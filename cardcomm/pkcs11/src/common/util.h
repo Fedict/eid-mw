@@ -35,6 +35,8 @@
 #include <iostream>
 #include "mw_util.h"
 
+#include <stddef.h>
+
 #ifndef WIN32
 // macros for the conversion of the EIDMW_PREFIX path (passed with the -D option to gcc) to a string
 #define STRINGIFY(x) XSTRINGIFY(x)
@@ -43,6 +45,8 @@
 
 namespace eIDMW
 {
+	void* memset_secure(void* dest, int ch, size_t count);
+	void bzero_secure(void* dest, size_t count);
 
 //--- string conversion between std::wstring and std::string
 	std::wstring utilStringWiden(const std::string & in,

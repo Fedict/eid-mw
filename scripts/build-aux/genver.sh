@@ -19,7 +19,7 @@ if ! command -v git 2>&1 >/dev/null; then
 	# no git binary available -> rely on .version file, or bail out
 	GITDESC="$(get_from_dotfile)"
 else
-	GITDESC="$(git describe --match="v5*" --all --dirty | sed -e 's,^tags/,,g;s/-/./g')"
+	GITDESC="$(git describe --match="v[0-9]*" --exclude="v[0-4].*" --all --dirty | sed -e 's,^tags/,,g;s/-/./g')"
 	if [ $? != 0 ]; then
 		GITDESC="$(get_from_dotfile)"
 	else

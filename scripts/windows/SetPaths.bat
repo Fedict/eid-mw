@@ -16,10 +16,6 @@
 @set SEARCH_BEID_DIR_PLATFORMSDK_5=C:\Program Files (x86)\Windows Kits\8.0\bin\x86
 @set SEARCH_BEID_DIR_PLATFORMSDK_6=C:\Program Files (x86)\Microsoft SDKs\Windows\v7.1A\bin
 
-
-@set SEARCH_WIX_PATH=%USERPROFILE%\.dotnet\tools\.store\wix\6.0.2\wix\6.0.2\tools\net6.0\any
-@set SEARCH_WIX_PATH_2=C:\Program Files\WiX Toolset v6.0\bin
-@set SEARCH_WIX_PATH_3=C:\Program Files\Common Files\WixToolset
 @set SEARCH_NSIS_PATH=C:\Program Files (x86)\NSIS
 @set SEARCH_NSIS_PATH_2=C:\Program Files\NSIS
 
@@ -29,9 +25,6 @@
 
 @set BEID_SEARCH_PATHS_SET=1
 ::end of search paths
-
-
-
 
 @echo [INFO] Define default value for BEID_DIR_MSBUILD if not defined yet
 @echo [INFO] Input BEID_DIR_MSBUILD=%BEID_DIR_MSBUILD%
@@ -155,42 +148,9 @@
 
 
 @echo [INFO] Check if WiX is installed
-@set FILE_TO_FIND="WixToolset.UI.wixext\6.0.2\wixext6\WixToolset.UI.wixext.dll"
-@echo [INFO] Looking for files: %FILE_TO_FIND%
 
-@set BEID_DIR_WIX_EXT=%WIX%
-
-@set FILE_NOT_FOUND=
-@for %%i in (%FILE_TO_FIND%) do @if not exist "%BEID_DIR_WIX_EXT%\%%~i" set FILE_NOT_FOUND=%%~i
-@if "%FILE_NOT_FOUND%"=="" goto found_wix
-@echo        Not found in "%BEID_DIR_WIX_EXT%"
-
-@set BEID_DIR_WIX_EXT=%SEARCH_WIX_PATH%\.wix\extensions
-@set FILE_NOT_FOUND=
-@for %%i in (%FILE_TO_FIND%) do @if not exist "%BEID_DIR_WIX_EXT%\%%~i" set FILE_NOT_FOUND=%%~i
-@if "%FILE_NOT_FOUND%"=="" goto found_wix
-@echo        Not found in "%BEID_DIR_WIX_EXT%"
-
-@set BEID_DIR_WIX_EXT=%SEARCH_WIX_PATH_2%\.wix\extensions
-@set FILE_NOT_FOUND=
-@for %%i in (%FILE_TO_FIND%) do @if not exist "%BEID_DIR_WIX_EXT%\%%~i" set FILE_NOT_FOUND=%%~i
-@if "%FILE_NOT_FOUND%"=="" goto found_wix
-@echo        Not found in "%BEID_DIR_WIX_EXT%"
-
-@set BEID_DIR_WIX_EXT=%SEARCH_WIX_PATH_3%\extensions
-@set FILE_NOT_FOUND=
-@for %%i in (%FILE_TO_FIND%) do @if not exist "%BEID_DIR_WIX_EXT%\%%~i" set FILE_NOT_FOUND=%%~i
-@if "%FILE_NOT_FOUND%"=="" goto found_wix
-@echo        Not found in "%BEID_DIR_WIX_EXT%"
-
-
-@echo [ERROR] WiX could not be found
-@echo         Please install Wix v6.0.2
-@exit /B 1
-
-:found_wix
-@echo        Found in "%BEID_DIR_WIX_EXT%"
-
+call "%~dp0.\check_wix.bat" /install
+if errorlevel 1 exit /b 1
 
 @echo [INFO] Define default value for SEARCH_NSIS_PATH if not defined yet
 @echo [INFO] Input NSIS_PATH=%SEARCH_NSIS_PATH%

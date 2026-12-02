@@ -58,7 +58,7 @@ typedef struct
 typedef struct
 {
 	SCARDHANDLE hCard;
-	char *language;
+	const char *language;
 	SCR_Bytes id;
 	void *pinFormat;     /* reserved for future use */
 } SCR_Card;
@@ -66,15 +66,15 @@ typedef struct
 typedef struct
 {
 	SCR_Bytes id;
-	char *shortString;
-	char *longString;
+	const char *shortString;
+	const char *longString;
 } SCR_Application;
 
 typedef struct
 {
 	SCR_PinUsageConstants code;
-	char *shortString;
-	char *longString;
+	const char *shortString;
+	const char *longString;
 } SCR_PinUsage;
 
 #define SCR_I_PIN_CHECK_FAILED	0x60100E02L

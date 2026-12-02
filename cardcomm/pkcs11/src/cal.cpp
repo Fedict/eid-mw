@@ -976,7 +976,6 @@ CK_RV cal_logon(CK_SLOT_ID hSlot, size_t l_pin, CK_CHAR_PTR pin,
 		int sec_messaging)
 {
 	CK_RV ret = CKR_OK;
-	char cpin[20];
 	P11_SLOT *pSlot = NULL;
 
 	pSlot = p11_get_slot(hSlot);
@@ -988,11 +987,11 @@ CK_RV cal_logon(CK_SLOT_ID hSlot, size_t l_pin, CK_CHAR_PTR pin,
 
 	std::string szReader = pSlot->name;
 
-	memset(cpin, 0, sizeof(cpin));
-	if (pin && (l_pin < sizeof(cpin)))
-		memcpy(cpin, pin, l_pin);
-
-	std::string csPin = cpin;
+	if (pin == nullptr) {
+		l_pin = 0;
+	}
+	std::string_view csPin(pin != nullptr ?
+		reinterpret_cast<const char*>(pin) : "", l_pin);
 	unsigned long ulRemaining = 0;
 
 	try
@@ -1064,9 +1063,6 @@ CK_RV cal_logout(CK_SLOT_ID hSlot)
 
 #undef WHERE
 
-
-
-
 #define WHERE "cal_change_pin()"
 CK_RV cal_change_pin(CK_SLOT_ID hSlot, CK_ULONG pinref, CK_ULONG l_oldpin, CK_CHAR_PTR oldpin,
 		     CK_ULONG l_newpin, CK_CHAR_PTR newpin)
@@ -1083,22 +1079,24 @@ CK_RV cal_change_pin(CK_SLOT_ID hSlot, CK_ULONG pinref, CK_ULONG l_oldpin, CK_CH
 
 	try
 	{
-		std::string csPin = "";
-		std::string csNewPin = "";
 		std::string szReader = pSlot->name;
 
 		CReader & oReader = oCardLayer->getReader(szReader);
 		CCard* poCard = oReader.GetCard();
 
-		if (oldpin != NULL)
-		{
-			csPin = (char *) oldpin;
-		}
-		if (newpin != NULL)
-		{
-			csNewPin = (char *) newpin;
-		}
 		unsigned long ulRemaining = 0;
+
+		if (oldpin == nullptr) {
+			l_oldpin = 0;
+		}
+		std::string_view csPin(oldpin != nullptr ?
+			reinterpret_cast<const char*>(oldpin) : "", l_oldpin);
+
+		if (newpin == nullptr) {
+			l_newpin = 0;
+		}
+		std::string_view csNewPin(newpin != nullptr ?
+			reinterpret_cast<const char*>(newpin) : "", l_newpin);
 
 		if (!(poCard->PinCmd(PIN_OP_CHANGE, PinBeid, csPin, csNewPin, ulRemaining)))
 		{

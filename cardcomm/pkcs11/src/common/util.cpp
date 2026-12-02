@@ -38,6 +38,14 @@
 #include <unistd.h>
 #endif
 
+#if defined(__linux__) || defined(__unix__)
+/* Required for explicit_bzero on glibc */
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE
+#endif
+#include <strings.h>
+#endif
+
 #include "util.h"
 #include "mw_util.h"
 
@@ -47,6 +55,48 @@ char a_cHexChars[] =
 
 namespace eIDMW
 {
+	void* memset_secure(void* dest, int ch, size_t count) {
+		if (dest == NULL || count == 0) {
+			return dest;
+		}
+
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
+		/* 1. C23 Standard (Universal if supported by compiler/libc) */
+		return memset_explicit(dest, ch, count);
+
+#elif defined(_WIN32)
+		/* 2. Windows: SecureZeroMemory only zeroes, so handle custom 'ch' if needed */
+		if (ch == 0) {
+			SecureZeroMemory(dest, count);
+		} else {
+			memset(dest, ch, count);
+			MemoryBarrier(); /* Forces compiler and CPU not to optimize away the write */
+		}
+		return dest;
+
+#elif defined(__APPLE__)
+		/* 3. macOS: Native C11 Annex K support */
+		memset_s(dest, count, ch, count);
+		return dest;
+
+#elif defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25))
+		/* 4. Linux (glibc 2.25+): explicit_bzero is standard */
+		if (ch == 0) {
+			explicit_bzero(dest, count);
+			return dest;
+		}
+		/* Fall through to volatile fallback if ch != 0 */
+#endif
+
+	/* 5. Universal Fallback: Volatile function pointer prevents dead-store elimination */
+		static void* (* const volatile volatile_memset)(void*, int, size_t) = memset;
+		return volatile_memset(dest, ch, count);
+	}
+
+	void bzero_secure(void* dest, size_t count)
+	{
+		memset_secure(dest, '\0', count);
+	}
 
 	std::wstring utilStringWiden(const std::string & in,
 				     const std::locale & locale)

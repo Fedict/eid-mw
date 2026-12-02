@@ -358,7 +358,7 @@ namespace eIDMW
 	{
 		if (m_pucData)
 		{
-			memset(m_pucData, 0, m_ulSize);
+			bzero_secure(m_pucData, m_ulSize);
 			free(m_pucData);
 			m_pucData = NULL;
 		}

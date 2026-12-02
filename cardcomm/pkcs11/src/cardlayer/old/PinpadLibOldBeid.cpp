@@ -26,16 +26,16 @@
 
 using namespace eIDMW;
 
-static char *tcsLangs[4] = { "en", "nl", "fr", "de" };
+static const char *tcsLangs[4] = { "en", "nl", "fr", "de" };
 
-static char *tcsUsageSig[4] = {
+static const char *tcsUsageSig[4] = {
 	"Signature",
 	"Handtekening",
 	"Signature",
 	"Unterschrift"
 };
 
-static char *tcsUsageAuth[4] = {
+static const char *tcsUsageAuth[4] = {
 	"Authentication",
 	"Authentificatie",
 	"Authentification",
@@ -46,7 +46,7 @@ static unsigned char aid_belpic[] =
 	{ 0xA0, 0x00, 0x00, 0x01, 0x77, 0x50, 0x4B, 0x43, 0x53, 0x2D, 0x31,
 0x35 };
 
-static SCR_Application xApp = {
+static const SCR_Application xApp = {
 	{aid_belpic, sizeof(aid_belpic)}
 	,
 	"ID",
@@ -140,8 +140,8 @@ bool CPinpadLibOldBeid::Load(unsigned long hContext, SCARDHANDLE hCard,
 		csSystemDir[len] = '\0';
 		struct
 		{
-			char *name;
-			char *dll;
+			const char *name;
+			const char *dll;
 		} libs[] =
 		{
 			{

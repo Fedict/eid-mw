@@ -211,20 +211,56 @@ cleanup:
 
 /****************************************************************************************************/
 
+static BOOL BeidIsApprovedRootCA(PCCERT_CONTEXT pCertContext)
+{
+	/* SHA-256 fingerprints of the DER SubjectPublicKeyInfo values. */
+	static const BYTE pbRootCAHashes[][32] = {
+		/* belgiumrca4.pem and belgiumrca4b.pem share this key. */
+		{ 0xb1, 0x53, 0x8a, 0x90, 0x71, 0x70, 0x5a, 0x92, 0xd9, 0x38, 0xe5, 0x06, 0xb7, 0x38, 0xda, 0x0c,
+		  0xaf, 0xd1, 0xae, 0x66, 0xae, 0xc2, 0xee, 0xdd, 0xc7, 0x54, 0x79, 0xd4, 0x33, 0xbd, 0x87, 0x76 },
+		/* belgiumrca6.pem */
+		{ 0x89, 0x4a, 0xd2, 0x23, 0x2f, 0xe6, 0x9b, 0xb0, 0x9e, 0x83, 0x70, 0xef, 0x38, 0x7e, 0xc1, 0xc6,
+		  0x6a, 0xb6, 0xa4, 0xce, 0x53, 0xc8, 0x11, 0xfd, 0x3c, 0x8c, 0xed, 0x5b, 0x51, 0x58, 0xd8, 0xc1 }
+	};
+	PCERT_INFO pCertInfo = pCertContext->pCertInfo;
+	BYTE pbHash[sizeof(pbRootCAHashes[0])];
+	DWORD cbHash = sizeof(pbHash);
+	size_t i;
+
+	if (!CryptHashPublicKeyInfo(0, CALG_SHA_256, 0, X509_ASN_ENCODING,
+			&pCertInfo->SubjectPublicKeyInfo, pbHash, &cbHash) || cbHash != sizeof(pbHash))
+	{
+		return FALSE;
+	}
+	for (i = 0; i < ARRAYSIZE(pbRootCAHashes); i++)
+	{
+		if (memcmp(pbHash, pbRootCAHashes[i], sizeof(pbHash)) == 0)
+		{
+			/* The certificate must be self-signed by the pinned key. */
+			return CertCompareCertificateName(X509_ASN_ENCODING, &pCertInfo->Subject, &pCertInfo->Issuer) &&
+				CryptVerifyCertificateSignatureEx(0, X509_ASN_ENCODING,
+					CRYPT_VERIFY_CERT_SIGN_SUBJECT_CERT, (void *)pCertContext,
+					CRYPT_VERIFY_CERT_SIGN_ISSUER_PUBKEY, &pCertInfo->SubjectPublicKeyInfo, 0, NULL);
+		}
+	}
+	return FALSE;
+}
+
 #define WHERE "BeidCreateMSRoots"
 DWORD BeidCreateMSRoots(PCARD_DATA  pCardData, DWORD *pcbMSRoots, PBYTE *ppbMSRoots)
 {
 	DWORD          dwReturn = 0;
 
-	DWORD          cbCertif;
-	PBYTE          pbCertif;
+	DWORD          cbCertif = 0;
+	PBYTE          pbCertif = NULL;
 
 	HCERTSTORE     hMemoryStore = NULL;         // A memory store handle
 	PCCERT_CONTEXT pCertContext = NULL;
-	CERT_BLOB      blob;
+	PCCERT_CONTEXT pRootCertContext = NULL;
+	CERT_BLOB      blob = { 0, NULL };
 
 	dwReturn = BeidReadCert(pCardData, CERT_CA, &cbCertif, &pbCertif);
-	if (dwReturn != SCARD_S_SUCCESS)
+	if (dwReturn != SCARD_S_SUCCESS || pbCertif == NULL || cbCertif == 0)
 	{
 		LogTrace(LOGTYPE_ERROR, WHERE, "BeidReadCert[CERT_CA] returned [%d]", dwReturn);
 		CLEANUP(SCARD_E_UNEXPECTED);
@@ -257,29 +293,12 @@ DWORD BeidCreateMSRoots(PCARD_DATA  pCardData, DWORD *pcbMSRoots, PBYTE *ppbMSRo
 		LogTrace(LOGTYPE_ERROR, WHERE, "CertCreateCertificateContext() returned [0x%x]", GetLastError());
 		CLEANUP(SCARD_E_UNEXPECTED);
 	}
-
-	//-------------------------------------------------------------------
-	// Add the certificate from the My store to the new memory store.
-	if (CertAddCertificateContextToStore(hMemoryStore,                // Store handle
-		pCertContext,                // Pointer to a certificate
-		CERT_STORE_ADD_REPLACE_EXISTING,
-		NULL) == FALSE)
-	{
-		LogTrace(LOGTYPE_ERROR, WHERE, "CertAddCertificateContextToStore() returned [0x%x]", GetLastError());
-		CLEANUP(SCARD_E_UNEXPECTED);
-	}
-
-	/* Clear Certificate Context */
-	if (pCertContext != NULL)
-	{
-		CertFreeCertificateContext(pCertContext);
-		pCertContext = NULL;
-	}
 	if (pbCertif != NULL)
 	{
 		pCardData->pfnCspFree(pbCertif);
 		pbCertif = NULL;
 	}
+	cbCertif = 0;
 
 	dwReturn = BeidReadCert(pCardData, CERT_ROOTCA, &cbCertif, &pbCertif);
 	if (dwReturn != SCARD_S_SUCCESS)
@@ -287,32 +306,59 @@ DWORD BeidCreateMSRoots(PCARD_DATA  pCardData, DWORD *pcbMSRoots, PBYTE *ppbMSRo
 		LogTrace(LOGTYPE_ERROR, WHERE, "BeidReadCert[CERT_ROOTCA] returned [%d]", dwReturn);
 		CLEANUP(SCARD_E_UNEXPECTED);
 	}
+	if (pbCertif != NULL && cbCertif != 0)
+	{
+		pRootCertContext = CertCreateCertificateContext(X509_ASN_ENCODING, pbCertif, cbCertif);
+	}
+	if (pRootCertContext == NULL || !BeidIsApprovedRootCA(pRootCertContext))
+	{
+		LogTrace(LOGTYPE_INFO, WHERE, "Skipping certificate propagation for an unapproved root CA");
+		goto save;
+	}
 #ifdef _DEBUG
 	LogDumpBin("C:\\SmartCardMinidriverTest\\certroot.crt", cbCertif, (char *)pbCertif);
 #endif
 
-	pCertContext = CertCreateCertificateContext(X509_ASN_ENCODING,   // The encoding type
-		pbCertif,            // The encoded data from the certificate retrieved
-		cbCertif);           // The length of the encoded data
-	if (pCertContext == NULL)
+	/* The CA file must contain an intermediate issued by the approved root. */
+	if (!CertCompareCertificateName(X509_ASN_ENCODING, &pCertContext->pCertInfo->Issuer,
+			&pRootCertContext->pCertInfo->Subject) ||
+		CertCompareCertificateName(X509_ASN_ENCODING, &pCertContext->pCertInfo->Issuer,
+			&pCertContext->pCertInfo->Subject) ||
+		!CryptVerifyCertificateSignatureEx(0, X509_ASN_ENCODING,
+			CRYPT_VERIFY_CERT_SIGN_SUBJECT_CERT, (void *)pCertContext,
+			CRYPT_VERIFY_CERT_SIGN_ISSUER_CERT, (void *)pRootCertContext, 0, NULL))
 	{
-		LogTrace(LOGTYPE_ERROR, WHERE, "CertCreateCertificateContext() returned [0x%x]", GetLastError());
-		CLEANUP(SCARD_E_UNEXPECTED);
+		LogTrace(LOGTYPE_INFO, WHERE, "Skipping certificate propagation for an unverified intermediate CA");
+		goto save;
 	}
-	//-------------------------------------------------------------------
-	// Add the certificate from the My store to the new memory store.
-	if (CertAddCertificateContextToStore(hMemoryStore,                // Store handle
-		pCertContext,                // Pointer to a certificate
-		CERT_STORE_ADD_REPLACE_EXISTING,
-		NULL) == FALSE)
+
+	if (!CertAddCertificateContextToStore(hMemoryStore, pCertContext, CERT_STORE_ADD_REPLACE_EXISTING, NULL) ||
+		!CertAddCertificateContextToStore(hMemoryStore, pRootCertContext, CERT_STORE_ADD_REPLACE_EXISTING, NULL))
 	{
 		LogTrace(LOGTYPE_ERROR, WHERE, "CertAddCertificateContextToStore() returned [0x%x]", GetLastError());
 		CLEANUP(SCARD_E_UNEXPECTED);
 	}
 
-	/* Get Needed memory size */
-	blob.cbData = 0;
-	blob.pbData = NULL;
+save:
+	/* Keep the virtual msroots file readable even when its certificate store is empty. */
+	if (CertSaveStore(hMemoryStore,
+		X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
+		CERT_STORE_SAVE_AS_PKCS7,
+		CERT_STORE_SAVE_TO_MEMORY,
+		&blob,
+		0) == FALSE)
+	{
+		LogTrace(LOGTYPE_ERROR, WHERE, "CertSaveStore() returned [0x%x]", GetLastError());
+		CLEANUP(SCARD_E_UNEXPECTED);
+	}
+	/* Use the encoded length for both file info and reads. */
+	blob.pbData = pCardData->pfnCspAlloc(blob.cbData);
+	if (blob.pbData == NULL)
+	{
+		LogTrace(LOGTYPE_ERROR, WHERE, "Error allocating memory for msroots");
+		CLEANUP(SCARD_E_NO_MEMORY);
+	}
+
 	if (CertSaveStore(hMemoryStore,
 		X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
 		CERT_STORE_SAVE_AS_PKCS7,
@@ -326,32 +372,23 @@ DWORD BeidCreateMSRoots(PCARD_DATA  pCardData, DWORD *pcbMSRoots, PBYTE *ppbMSRo
 	*pcbMSRoots = blob.cbData;
 	if (ppbMSRoots != NULL)
 	{
-		*ppbMSRoots = pCardData->pfnCspAlloc(blob.cbData);
-		if (*ppbMSRoots == NULL)
-		{
-			LogTrace(LOGTYPE_ERROR, WHERE, "Error allocating memory for [*ppbMSRoots]");
-			CLEANUP(SCARD_E_NO_MEMORY);
-		}
-
-		blob.pbData = *ppbMSRoots;
-		if (CertSaveStore(hMemoryStore,
-			X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
-			CERT_STORE_SAVE_AS_PKCS7,
-			CERT_STORE_SAVE_TO_MEMORY,
-			&blob,
-			0) == FALSE)
-		{
-			LogTrace(LOGTYPE_ERROR, WHERE, "CertSaveStore() returned [0x%x]", GetLastError());
-			CLEANUP(SCARD_E_UNEXPECTED);
-		}
+		*ppbMSRoots = blob.pbData;
+		blob.pbData = NULL;
 	}
 
-
 cleanup:
+	if (blob.pbData != NULL)
+	{
+		pCardData->pfnCspFree(blob.pbData);
+	}
 	if (pCertContext != NULL)
 	{
 		CertFreeCertificateContext(pCertContext);
 		pCertContext = NULL;
+	}
+	if (pRootCertContext != NULL)
+	{
+		CertFreeCertificateContext(pRootCertContext);
 	}
 	if (pbCertif != NULL)
 	{
