@@ -19,7 +19,7 @@
       ]]>
     </script>
     <readme file="ReadMe.rtf"/>
-    <license file="license.rtf"/>
+    <license file="License.rtf"/>
     <background file="eid.png" scaling="proportional" alignment="bottomleft" mime-type="image/png"/>
     <allowed-os-versions>
         <os-version min="10.12.0" />

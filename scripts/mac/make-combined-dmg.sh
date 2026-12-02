@@ -160,22 +160,26 @@ PKG_OUTPUT="$(cd "$(dirname "$PKG_OUTPUT")" && pwd)/$(basename "$PKG_OUTPUT")"
 
 RESOURCES="$WORK_DIR/resources"
 /usr/bin/ditto "$WORK_DIR/middleware/Resources" "$RESOURCES"
-ESIGN_LICENSE="$WORK_DIR/esign/Resources/LICENSE.html"
-[[ -f "$ESIGN_LICENSE" ]] || fail "The esign product must include LICENSE.html; rebuild its packages"
-# Preserve the middleware's localized text, formatting and Firefox links, then
-# append esign's own documents. The separator keeps adjacent paragraphs apart.
+MIDDLEWARE_INSTALL_RESOURCES="$REPO_ROOT/installers/eid-mw/mac/resources"
+# A blank line separates the middleware and esign readmes.
 printf '\n\n' > "$WORK_DIR/document-separator.txt"
 for language in en de fr nl; do
     esign_readme="$WORK_DIR/esign/Resources/$language.lproj/README.html"
     readme="$RESOURCES/$language.lproj/ReadMe.rtf"
-    license="$RESOURCES/$language.lproj/license.rtf"
+    license="$MIDDLEWARE_INSTALL_RESOURCES/$language.lproj/License.rtf"
     [[ -f "$esign_readme" ]] || fail "The esign product must include $language.lproj/README.html; rebuild its packages"
     [[ -f "$readme" ]] || fail "Middleware readme is missing: $language"
-    [[ -f "$license" ]] || fail "Middleware license is missing: $language"
+    [[ -s "$license" ]] || fail "Middleware installer license is missing or empty: $language"
+    LC_ALL=C /usr/bin/sed -i '' \
+        -e 's/BEIDToken\.app in the Applications folder\./BEIDToken.app and esign.app in the Applications folder./' \
+        -e 's/BEIDToken\.app im Anwendungsordner\./BEIDToken.app und esign.app im Anwendungsordner./' \
+        -e 's/BEIDToken\.app dans le dossier Applications\./BEIDToken.app et esign.app dans le dossier Applications./' \
+        -e 's/BEIDToken\.app in de Applicaties folder\./BEIDToken.app en esign.app in de Applicaties folder./' \
+        -e '/Firefox [Aa]ddon/,/addons\.mozilla\.org/d' \
+        "$readme"
     /usr/bin/textutil -cat rtf -inputencoding UTF-8 "$readme" "$WORK_DIR/document-separator.txt" "$esign_readme" \
         -output "$RESOURCES/$language.lproj/CombinedReadMe.rtf"
-    /usr/bin/textutil -cat rtf -inputencoding UTF-8 "$license" "$WORK_DIR/document-separator.txt" "$ESIGN_LICENSE" \
-        -output "$RESOURCES/$language.lproj/CombinedLicense.rtf"
+    /bin/cp "$license" "$RESOURCES/$language.lproj/CombinedLicense.rtf"
 done
 # Keep these documents localized: root copies override every language selection.
 /usr/bin/sed "s/@MIN_OS@/$MIN_OS/g" "$REPO_ROOT/installers/eid-mw/mac/Distribution_combined.xml" > "$WORK_DIR/Distribution.xml"
