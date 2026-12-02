@@ -236,29 +236,8 @@ Section "Belgium Eid Crypto Modules" BeidCrypto
 !if "$%CI%" != "true"
 		; Install the plugin before esign restarts and reads AdobePluginInstallationId.
 		StrCpy $LogFile "$INSTDIR\log\install_beidsignplugin_arm64_log.txt"
-		StrCpy $TempFile "$INSTDIR\log\1612_count.txt"
-		ExecWait 'msiexec /quiet /norestart /log "$LogFile" /i "$INSTDIR\esignPlugin.msi"' $MsiResponse
-		${Switch} $MsiResponse
-			${Case} 1603
-				ExecWait 'cmd.exe /C FIND "1612" "$LogFile" | FIND /C "error code 1612" > "$TempFile"' $retval
-				!insertmacro GetFirstLineOfFile $TempFile $firstLine
-				DetailPrint "MSI error 1612, count = $firstLine"
-				StrCmp "$firstLine" "" +2 0	
-				StrCmp "$firstLine" "0" 0 MSI_1612_Error_BeIDSignPlugin_arm64
-			${Break}
-			${Case} 1612
-			MSI_1612_Error_BeIDSignPlugin_arm64:
-				DetailPrint "$(ls_errorinstallmsi_1612) $\r$\n $(ls_error) = $MsiResponse"
-				StrCpy $FAQ_url "$(ls_errorinstallmsi_1612_FAQurl)"
-			${Break}
-			${Case} 1622
-				ExecWait 'msiexec /quiet /norestart /i "$INSTDIR\esignPlugin.msi"' $MsiResponse
-			${Break}
-			${Default}	
-				DetailPrint "MsiResponse = $MsiResponse"
-			${Break}				
-		${EndSwitch}
-		!insertmacro TrackInstallStatus
+		Push "esignPlugin.msi"
+		Call InstallEsignPlugin
 
 		StrCpy $LogFile "$INSTDIR\log\install_esign_arm64_log.txt"
 		StrCpy $TempFile "$INSTDIR\log\1612_count.txt"
@@ -389,29 +368,8 @@ Section "Belgium Eid Crypto Modules" BeidCrypto
 !if "$%CI%" != "true"
 		; Install the plugin before esign restarts and reads AdobePluginInstallationId.
 		StrCpy $LogFile "$INSTDIR\log\install_beidsignplugin_64_log.txt"
-		StrCpy $TempFile "$INSTDIR\log\1612_count.txt"
-		ExecWait 'msiexec /quiet /norestart /log "$LogFile" /i "$INSTDIR\esignPlugin.msi"' $MsiResponse
-		${Switch} $MsiResponse
-			${Case} 1603
-				ExecWait 'cmd.exe /C FIND "1612" "$LogFile" | FIND /C "error code 1612" > "$TempFile"' $retval
-				!insertmacro GetFirstLineOfFile $TempFile $firstLine
-				DetailPrint "MSI error 1612, count = $firstLine"
-				StrCmp "$firstLine" "" +2 0	
-				StrCmp "$firstLine" "0" 0 MSI_1612_Error_BeIDSignPlugin_64
-			${Break}
-			${Case} 1612
-			MSI_1612_Error_BeIDSignPlugin_64:
-				DetailPrint "$(ls_errorinstallmsi_1612) $\r$\n $(ls_error) = $MsiResponse"
-				StrCpy $FAQ_url "$(ls_errorinstallmsi_1612_FAQurl)"
-			${Break}
-			${Case} 1622
-				ExecWait 'msiexec /quiet /norestart /i "$INSTDIR\esignPlugin.msi"' $MsiResponse
-			${Break}
-			${Default}	
-				DetailPrint "MsiResponse = $MsiResponse"
-			${Break}				
-		${EndSwitch}
-		!insertmacro TrackInstallStatus
+		Push "esignPlugin.msi"
+		Call InstallEsignPlugin
 
 		StrCpy $LogFile "$INSTDIR\log\install_esign_64_log.txt"
 		StrCpy $TempFile "$INSTDIR\log\1612_count.txt"
@@ -538,29 +496,8 @@ Section "Belgium Eid Crypto Modules" BeidCrypto
 !if "$%CI%" != "true"
 		; Install the plugin before esign restarts and reads AdobePluginInstallationId.
 		StrCpy $LogFile "$INSTDIR\log\install_beidsignplugin_32_log.txt"
-		StrCpy $TempFile "$INSTDIR\log\1612_count.txt"
-		ExecWait 'msiexec /quiet /norestart /log "$LogFile" /i "$INSTDIR\esignPlugin32.msi"' $MsiResponse
-		${Switch} $MsiResponse
-			${Case} 1603
-				ExecWait 'cmd.exe /C FIND "1612" "$LogFile" | FIND /C "error code 1612" > "$TempFile"' $retval
-				!insertmacro GetFirstLineOfFile $TempFile $firstLine
-				DetailPrint "MSI error 1612, count = $firstLine"
-				StrCmp "$firstLine" "" +2 0
-				StrCmp "$firstLine" "0" 0 MSI_1612_Error_BeIDSignPlugin_32
-			${Break}
-			${Case} 1612
-			MSI_1612_Error_BeIDSignPlugin_32:
-				DetailPrint "$(ls_errorinstallmsi_1612) $\r$\n $(ls_error) = $MsiResponse"
-				StrCpy $FAQ_url "$(ls_errorinstallmsi_1612_FAQurl)"
-			${Break}
-			${Case} 1622
-				ExecWait 'msiexec /quiet /norestart /i "$INSTDIR\esignPlugin32.msi"' $MsiResponse
-			${Break}
-			${Default}
-				DetailPrint "MsiResponse = $MsiResponse"
-			${Break}
-		${EndSwitch}
-		!insertmacro TrackInstallStatus
+		Push "esignPlugin32.msi"
+		Call InstallEsignPlugin
 
 		StrCpy $LogFile "$INSTDIR\log\install_esign_32_log.txt"
 		StrCpy $TempFile "$INSTDIR\log\1612_count.txt"
@@ -723,6 +660,48 @@ FunctionEnd
 
 ;--------------------------------
 ;Installer Functions
+
+!if "$%CI%" != "true"
+Function InstallEsignPlugin
+	Exch $0
+	ExecWait 'msiexec /quiet /norestart /log "$LogFile" /i "$INSTDIR\$0"' $MsiResponse
+	${If} $MsiResponse == 1622
+		; Keep a log on retry so the Adobe launch condition can still be checked.
+		StrCpy $LogFile "$PLUGINSDIR\install_beidsignplugin_log.txt"
+		ExecWait 'msiexec /quiet /norestart /log "$LogFile" /i "$INSTDIR\$0"' $MsiResponse
+	${EndIf}
+	${Switch} $MsiResponse
+		${Case} 1603
+			nsExec::Exec '"$SYSDIR\find.exe" "Adobe Acrobat or Reader not found." "$LogFile"'
+			Pop $retval
+			${If} $retval == 0
+				DetailPrint "Skipping the esign plugin because Adobe Acrobat or Reader was not found."
+				StrCpy $MsiResponse 0
+				${Break}
+			${EndIf}
+			StrCpy $TempFile "$INSTDIR\log\1612_count.txt"
+			ExecWait 'cmd.exe /C FIND "1612" "$LogFile" | FIND /C "error code 1612" > "$TempFile"' $retval
+			!insertmacro GetFirstLineOfFile $TempFile $firstLine
+			DetailPrint "MSI error 1612, count = $firstLine"
+			StrCmp "$firstLine" "" +2 0
+			StrCmp "$firstLine" "0" 0 MSI_1612_Error_BeIDSignPlugin
+		${Break}
+		${Case} 1612
+		MSI_1612_Error_BeIDSignPlugin:
+			DetailPrint "$(ls_errorinstallmsi_1612) $\r$\n $(ls_error) = $MsiResponse"
+			StrCpy $FAQ_url "$(ls_errorinstallmsi_1612_FAQurl)"
+		${Break}
+		${Case} 1622
+			ExecWait 'msiexec /quiet /norestart /i "$INSTDIR\$0"' $MsiResponse
+		${Break}
+		${Default}
+			DetailPrint "MsiResponse = $MsiResponse"
+		${Break}
+	${EndSwitch}
+	!insertmacro TrackInstallStatus
+	Pop $0
+FunctionEnd
+!endif
 
 Function .onInit
 ;images used by this installer
