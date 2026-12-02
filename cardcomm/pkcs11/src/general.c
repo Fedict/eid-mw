@@ -185,8 +185,8 @@ CK_RV C_GetInfo(CK_INFO_PTR pInfo)
 	strcpy_n(pInfo->manufacturerID,  "Belgium Government",  sizeof(pInfo->manufacturerID), ' ');
 	pInfo->flags = 0;
 	strcpy_n(pInfo->libraryDescription, "Belgium eID PKCS#11 interface v2", sizeof(pInfo->libraryDescription), ' ');
-	pInfo->libraryVersion.major = 5;
-	pInfo->libraryVersion.minor = 2;
+	pInfo->libraryVersion.major = 6;
+	pInfo->libraryVersion.minor = 0;
 
 cleanup:
 	log_trace(WHERE, "I: leave, ret = %lu",ret);

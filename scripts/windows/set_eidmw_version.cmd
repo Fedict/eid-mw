@@ -2,8 +2,8 @@
 :: for eIDViewer: set the viewer version also in eidmw\plugins_tools\eid-viewer\Windows\eIDViewer\Sources\About.cs
 
 
-@SET BASE_VERSION1=5
-@SET BASE_VERSION2=2
+@SET BASE_VERSION1=6
+@SET BASE_VERSION2=0
 @SET BASE_VERSION3=0
 @SET YEAR=2026
 
