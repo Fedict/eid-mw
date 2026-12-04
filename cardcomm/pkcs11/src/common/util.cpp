@@ -18,6 +18,12 @@
  * http://www.gnu.org/licenses/.
 
 **************************************************************************** */
+// for memset_s
+#if defined(__APPLE__) || defined(__linux__) || defined(__unix__)
+#define __STDC_WANT_LIB_EXT1__ 1
+#include <string.h>
+#endif
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #else
