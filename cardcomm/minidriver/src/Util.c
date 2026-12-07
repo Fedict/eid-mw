@@ -236,14 +236,33 @@ static BOOL BeidIsApprovedRootCA(PCCERT_CONTEXT pCertContext)
 	{
 		if (memcmp(pbHash, pbRootCAHashes[i], sizeof(pbHash)) == 0)
 		{
-			/* The certificate must be self-signed by the pinned key. */
-			return CertCompareCertificateName(X509_ASN_ENCODING, &pCertInfo->Subject, &pCertInfo->Issuer) &&
-				CryptVerifyCertificateSignatureEx(0, X509_ASN_ENCODING,
-					CRYPT_VERIFY_CERT_SIGN_SUBJECT_CERT, (void *)pCertContext,
-					CRYPT_VERIFY_CERT_SIGN_ISSUER_PUBKEY, &pCertInfo->SubjectPublicKeyInfo, 0, NULL);
+			return TRUE;
 		}
 	}
 	return FALSE;
+}
+
+static BOOL BeidIsIntermediateCA(PCCERT_CONTEXT pCertContext, PCCERT_CONTEXT pRootCertContext)
+{
+	PCERT_INFO pCertInfo = pCertContext->pCertInfo;
+	PCERT_EXTENSION pConstraints = CertFindExtension(szOID_BASIC_CONSTRAINTS2,
+		pCertInfo->cExtension, pCertInfo->rgExtension);
+	CERT_BASIC_CONSTRAINTS2_INFO constraints;
+	DWORD cbConstraints = sizeof(constraints);
+
+	/* Only export a subordinate CA signed by a separate issuer key. */
+	return pConstraints != NULL &&
+		CryptDecodeObjectEx(X509_ASN_ENCODING, X509_BASIC_CONSTRAINTS2,
+			pConstraints->Value.pbData, pConstraints->Value.cbData, 0, NULL, &constraints, &cbConstraints) &&
+		constraints.fCA &&
+		CertCompareCertificateName(X509_ASN_ENCODING, &pCertInfo->Issuer, &pRootCertContext->pCertInfo->Subject) &&
+		!CertCompareCertificateName(X509_ASN_ENCODING, &pCertInfo->Issuer, &pCertInfo->Subject) &&
+		CryptVerifyCertificateSignatureEx(0, X509_ASN_ENCODING,
+			CRYPT_VERIFY_CERT_SIGN_SUBJECT_CERT, (void *)pCertContext,
+			CRYPT_VERIFY_CERT_SIGN_ISSUER_CERT, (void *)pRootCertContext, 0, NULL) &&
+		!CryptVerifyCertificateSignatureEx(0, X509_ASN_ENCODING,
+			CRYPT_VERIFY_CERT_SIGN_SUBJECT_CERT, (void *)pCertContext,
+			CRYPT_VERIFY_CERT_SIGN_ISSUER_PUBKEY, &pCertInfo->SubjectPublicKeyInfo, 0, NULL);
 }
 
 #define WHERE "BeidCreateMSRoots"
@@ -258,6 +277,7 @@ DWORD BeidCreateMSRoots(PCARD_DATA  pCardData, DWORD *pcbMSRoots, PBYTE *ppbMSRo
 	PCCERT_CONTEXT pCertContext = NULL;
 	PCCERT_CONTEXT pRootCertContext = NULL;
 	CERT_BLOB      blob = { 0, NULL };
+	BOOL           fApprovedRootCA;
 
 	dwReturn = BeidReadCert(pCardData, CERT_CA, &cbCertif, &pbCertif);
 	if (dwReturn != SCARD_S_SUCCESS || pbCertif == NULL || cbCertif == 0)
@@ -310,33 +330,41 @@ DWORD BeidCreateMSRoots(PCARD_DATA  pCardData, DWORD *pcbMSRoots, PBYTE *ppbMSRo
 	{
 		pRootCertContext = CertCreateCertificateContext(X509_ASN_ENCODING, pbCertif, cbCertif);
 	}
-	if (pRootCertContext == NULL || !BeidIsApprovedRootCA(pRootCertContext))
+	/* Use the card's self-signed root to verify the intermediate, even when the root is withheld. */
+	if (pRootCertContext == NULL ||
+		!CertCompareCertificateName(X509_ASN_ENCODING, &pRootCertContext->pCertInfo->Subject,
+			&pRootCertContext->pCertInfo->Issuer) ||
+		!CryptVerifyCertificateSignatureEx(0, X509_ASN_ENCODING,
+			CRYPT_VERIFY_CERT_SIGN_SUBJECT_CERT, (void *)pRootCertContext,
+			CRYPT_VERIFY_CERT_SIGN_ISSUER_PUBKEY, &pRootCertContext->pCertInfo->SubjectPublicKeyInfo, 0, NULL))
 	{
-		LogTrace(LOGTYPE_INFO, WHERE, "Skipping certificate propagation for an unapproved root CA");
+		LogTrace(LOGTYPE_INFO, WHERE, "Skipping certificate propagation for an unverified root CA");
 		goto save;
 	}
+	fApprovedRootCA = BeidIsApprovedRootCA(pRootCertContext);
 #ifdef _DEBUG
-	LogDumpBin("C:\\SmartCardMinidriverTest\\certroot.crt", cbCertif, (char *)pbCertif);
+	if (fApprovedRootCA)
+	{
+		LogDumpBin("C:\\SmartCardMinidriverTest\\certroot.crt", cbCertif, (char *)pbCertif);
+	}
 #endif
 
-	/* The CA file must contain an intermediate issued by the approved root. */
-	if (!CertCompareCertificateName(X509_ASN_ENCODING, &pCertContext->pCertInfo->Issuer,
-			&pRootCertContext->pCertInfo->Subject) ||
-		CertCompareCertificateName(X509_ASN_ENCODING, &pCertContext->pCertInfo->Issuer,
-			&pCertContext->pCertInfo->Subject) ||
-		!CryptVerifyCertificateSignatureEx(0, X509_ASN_ENCODING,
-			CRYPT_VERIFY_CERT_SIGN_SUBJECT_CERT, (void *)pCertContext,
-			CRYPT_VERIFY_CERT_SIGN_ISSUER_CERT, (void *)pRootCertContext, 0, NULL))
+	if (!BeidIsIntermediateCA(pCertContext, pRootCertContext))
 	{
 		LogTrace(LOGTYPE_INFO, WHERE, "Skipping certificate propagation for an unverified intermediate CA");
 		goto save;
 	}
 
 	if (!CertAddCertificateContextToStore(hMemoryStore, pCertContext, CERT_STORE_ADD_REPLACE_EXISTING, NULL) ||
-		!CertAddCertificateContextToStore(hMemoryStore, pRootCertContext, CERT_STORE_ADD_REPLACE_EXISTING, NULL))
+		(fApprovedRootCA && !CertAddCertificateContextToStore(hMemoryStore,
+			pRootCertContext, CERT_STORE_ADD_REPLACE_EXISTING, NULL)))
 	{
 		LogTrace(LOGTYPE_ERROR, WHERE, "CertAddCertificateContextToStore() returned [0x%x]", GetLastError());
 		CLEANUP(SCARD_E_UNEXPECTED);
+	}
+	if (!fApprovedRootCA)
+	{
+		LogTrace(LOGTYPE_INFO, WHERE, "Propagating the intermediate CA only because the root CA is unapproved");
 	}
 
 save:
