@@ -1279,19 +1279,27 @@ namespace eIDMW
 	bad_pin:
 		//If no Pin(s) provided and it's no Pinpad reader -> ask Pins
 		std::string csReadPin1, csReadPin2;
-		std::unique_ptr < std::string, decltype([](std::string* s) noexcept { bzero_secure(s->data(), s->length()); }) > scope_clean1(&csReadPin1);
-		std::unique_ptr < std::string, decltype([](std::string* s) noexcept { bzero_secure(s->data(), s->length()); }) > scope_clean2(&csReadPin2);
-		if (bAskPIN && !bUsePinpad)
+		CByteArray oPinBuf;
+		try
 		{
-			showPinDialog(operation, Pin, csReadPin1, csReadPin2, pKey);
-			csPin1 = csReadPin1;
-			csPin2 = csReadPin2;
-		}
+			if (bAskPIN && !bUsePinpad)
+			{
+				showPinDialog(operation, Pin, csReadPin1, csReadPin2, pKey);
+				csPin1 = csReadPin1;
+				csPin2 = csReadPin2;
+			}
 
-		CByteArray oPinBuf = MakePinBuf(Pin, csPin1, bUsePinpad);
+			oPinBuf = MakePinBuf(Pin, csPin1, bUsePinpad);
 
-		if (operation != PIN_OP_VERIFY) {
-			oPinBuf.Append(MakePinBuf(Pin, csPin2, bUsePinpad));
+			if (operation != PIN_OP_VERIFY) {
+				oPinBuf.Append(MakePinBuf(Pin, csPin2, bUsePinpad));
+			}
+			bzero_secure(csReadPin1.data(), csReadPin1.length());
+			bzero_secure(csReadPin2.data(), csReadPin2.length());
+		} catch (...) {
+			bzero_secure(csReadPin1.data(), csReadPin1.length());
+			bzero_secure(csReadPin2.data(), csReadPin2.length());
+			throw;
 		}
 
 		CByteArray oAPDU = MakePinCmd(operation, Pin);	// add CLA, INS, P1, P2
