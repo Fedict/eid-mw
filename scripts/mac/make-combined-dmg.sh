@@ -161,24 +161,20 @@ PKG_OUTPUT="$(cd "$(dirname "$PKG_OUTPUT")" && pwd)/$(basename "$PKG_OUTPUT")"
 RESOURCES="$WORK_DIR/resources"
 /usr/bin/ditto "$WORK_DIR/middleware/Resources" "$RESOURCES"
 MIDDLEWARE_INSTALL_RESOURCES="$REPO_ROOT/installers/eid-mw/mac/resources"
-# A blank line separates the middleware and esign readmes.
-printf '\n\n' > "$WORK_DIR/document-separator.txt"
+ESIGN_README="$WORK_DIR/esign/Resources/en.lproj/README.html"
+[[ -f "$ESIGN_README" ]] || fail "The esign product must include en.lproj/README.html; rebuild its packages"
 for language in en de fr nl; do
-    esign_readme="$WORK_DIR/esign/Resources/$language.lproj/README.html"
     readme="$RESOURCES/$language.lproj/ReadMe.rtf"
     license="$MIDDLEWARE_INSTALL_RESOURCES/$language.lproj/License.rtf"
-    [[ -f "$esign_readme" ]] || fail "The esign product must include $language.lproj/README.html; rebuild its packages"
     [[ -f "$readme" ]] || fail "Middleware readme is missing: $language"
     [[ -s "$license" ]] || fail "Middleware installer license is missing or empty: $language"
-    LC_ALL=C /usr/bin/sed -i '' \
+    LC_ALL=C /usr/bin/sed \
         -e 's/BEIDToken\.app in the Applications folder\./BEIDToken.app and esign.app in the Applications folder./' \
         -e 's/BEIDToken\.app im Anwendungsordner\./BEIDToken.app und esign.app im Anwendungsordner./' \
         -e 's/BEIDToken\.app dans le dossier Applications\./BEIDToken.app et esign.app dans le dossier Applications./' \
         -e 's/BEIDToken\.app in de Applicaties folder\./BEIDToken.app en esign.app in de Applicaties folder./' \
         -e '/Firefox [Aa]ddon/,/addons\.mozilla\.org/d' \
-        "$readme"
-    /usr/bin/textutil -cat rtf -inputencoding UTF-8 "$readme" "$WORK_DIR/document-separator.txt" "$esign_readme" \
-        -output "$RESOURCES/$language.lproj/CombinedReadMe.rtf"
+        "$readme" > "$RESOURCES/$language.lproj/CombinedReadMe.rtf"
     /bin/cp "$license" "$RESOURCES/$language.lproj/CombinedLicense.rtf"
 done
 # Keep these documents localized: root copies override every language selection.
@@ -205,6 +201,8 @@ Administrator authorization is required. esign is installed in /Applications.
 
 README
 /usr/bin/textutil -convert txt -stdout "$RESOURCES/en.lproj/CombinedReadMe.rtf" >> "$STAGING/README.txt"
+printf '\n\n' >> "$STAGING/README.txt"
+/usr/bin/textutil -convert txt -stdout "$ESIGN_README" >> "$STAGING/README.txt"
 cat >> "$STAGING/README.txt" <<README
 
 When upgrading from a per-user esign installation, retire the old
