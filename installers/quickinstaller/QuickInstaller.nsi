@@ -577,6 +577,7 @@ Section "Belgium Eid Crypto Modules" BeidCrypto
 			StrCpy $InstallFailed $MsiResponse
 		${Break}	
 		${Case} 1603
+			StrCpy $InstallFailed $MsiResponse
 			;general failure, parse through the log file to find the root cause
 			;1638: check if downgrade install was attempted and blocked
 				ExecWait 'cmd.exe /C FIND "error 1638" "$LogFile" | FIND /C "error 1638" > "$TempFile"' $retval
@@ -698,6 +699,11 @@ Function InstallEsignPlugin
 			DetailPrint "MsiResponse = $MsiResponse"
 		${Break}
 	${EndSwitch}
+	${If} $MsiResponse != 0
+	${AndIf} $MsiResponse != 3010
+		IfSilent 0 +2
+			SetErrorLevel 3
+	${EndIf}
 	!insertmacro TrackInstallStatus
 	Pop $0
 FunctionEnd
