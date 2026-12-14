@@ -20,7 +20,7 @@ AC_PROG_CXX
 m4_ifdef([AX_CXX_COMPILE_STDCXX_11],,
 [m4_fatal([The m4 macro AX_CXX_COMPILE_STDCXX_11 has not been
 defined. Please install the autoconf-archive package.])])
-AX_CXX_COMPILE_STDCXX_11()
+AX_CXX_COMPILE_STDCXX([17],,[mandatory]
 AC_PROG_CPP
 AC_PROG_CC_C99
 AC_PROG_LIBTOOL
